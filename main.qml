@@ -1084,9 +1084,8 @@ WebOSWindow {
         return out
     }
 
-    // Rows 0-95 are the stroke, 96-111 four rays from the projector, and 112-143
-    // the bright spots: where each ray lands, at both pen ends and on corners.
-    property string laser: "
+    // Shared by the numerals and the sheets of light that reach them.
+    property string laserPath: "
         uniform highp mat4 qt_Matrix;
         attribute highp vec4 qt_Vertex;
         attribute highp vec2 qt_MultiTexCoord0;
@@ -1130,10 +1129,14 @@ WebOSWindow {
         // Rays run up and down the stroke, never further than has been drawn.
         float landing(float k) {
             if (colon > 0.5) return mod(k,2.0)*31.0;
-            float w = fract(time*0.075+k*0.25+slot*0.137);
+            float w = fract(time*0.0756836+k*0.25+slot*0.137);
             return min(31.0*abs(2.0*w-1.0),drawn);
         }
+    "
 
+    // Rows 0-95 are the stroke, 96-111 four rays from the projector, and 112-143
+    // the bright spots: where each ray lands, at both pen ends and on corners.
+    property string laser: laserPath + "
         void main() {
             float row = floor(qt_MultiTexCoord0.y*143.0+0.5);
             float side = qt_MultiTexCoord0.x*2.0-1.0;
@@ -1162,7 +1165,7 @@ WebOSWindow {
                 vec2 way = normalize(tip-source);
                 if (part < 0.5 || part > 2.5) side = 0.0;
                 p = mix(source,tip,end)+vec2(-way.y,way.x)*side*mix(9.0,4.0,end);
-                beam = vec4(side,-1.0,0.16+0.12*end,1.0);
+                beam = vec4(side,-1.0,0.085+0.13*end,1.0);
             } else {
                 float k = floor((row-112.0)/4.0);
                 float part = mod(row-112.0,4.0);
@@ -1180,6 +1183,60 @@ WebOSWindow {
             }
             tint = rainbow(hue+(place+(s-15.5)*2.2)*0.00085);
             gl_Position = qt_Matrix*vec4(p,0.0,1.0);
+        }
+    "
+    // A sheet of light: one triangle from the projector to each piece of the
+    // stroke. The sheet is brighter where the stroke runs towards the projector
+    // and the light bunches up, which picks out the edges of every numeral.
+    property string veil: laserPath + "
+        varying highp vec2 spot;
+        void main() {
+            float s = floor(qt_MultiTexCoord0.y*31.0+0.5);
+            float reach = qt_MultiTexCoord0.x;
+            vec2 tip = onScreen(knot(s));
+            vec2 way = normalize(onScreen(knot(min(s+1.0,31.0)))-onScreen(knot(max(s-1.0,0.0))));
+            vec2 ray = normalize(tip-source);
+            float bunch = 1.0/(0.30+abs(way.x*ray.y-way.y*ray.x));
+            vec2 p = mix(source,tip,reach);
+            spot = p*0.001;
+            // Scaling s by the reach, and dividing it out again for each pixel,
+            // keeps the streaks straight along the rays.
+            beam = vec4(s*reach,reach,bunch*reach,0.0);
+            tint = rainbow(hue+(place+(s-15.5)*2.2)*0.00085);
+            gl_Position = qt_Matrix*vec4(p,0.0,1.0);
+        }
+    "
+    property string veilLight: "
+        uniform highp float swirl;
+        uniform highp float drawn;
+        uniform highp float slot;
+        uniform lowp float qt_Opacity;
+        varying mediump vec4 beam;
+        varying mediump vec3 tint;
+        varying highp vec2 spot;
+        void main() {
+            // Smoke rolls up and across. Whole multiples of swirl keep it
+            // seamless when the clock wraps.
+            highp vec2 q = spot*vec2(8.5,8.0);
+            highp float a = sin(q.x*1.3+1.5*sin(q.y*0.9+17.0*swirl)+23.0*swirl);
+            highp float b = sin(q.y*1.7+1.7*a+sin(q.x*2.1-19.0*swirl)+41.0*swirl);
+            highp float c = sin(q.x*3.7+q.y*2.9+2.3*b-29.0*swirl);
+            highp float e = sin(q.y*7.3-q.x*5.1+2.0*c+1.6*a+53.0*swirl);
+            mediump float smoke = smoothstep(0.14,0.92,0.50+0.17*a+0.20*b+0.13*c+0.07*e);
+
+            mediump float reach = max(beam.y,0.01);
+            highp float s = beam.x/reach;
+            mediump float gather = beam.z/reach;
+            // Fine streaks, a few of them strong enough to read as beams.
+            highp float fine = 0.5+0.5*sin(s*5.3+slot*2.0+1.2*sin(s*1.7-31.0*swirl));
+            highp float bold = 0.5+0.5*sin(s*1.9+slot-37.0*swirl);
+            mediump float streak = 0.86+0.14*fine+0.70*bold*bold*bold*bold*fine*fine;
+
+            mediump float light = (0.13+1.35*smoke)*streak*gather;
+            light *= 0.55+0.45*smoothstep(0.55,1.0,reach);
+            light *= 1.0-smoothstep(drawn-0.6,drawn+0.1,s);
+            light *= 0.098*qt_Opacity;
+            gl_FragColor = vec4(mix(tint,vec3(1.0),0.10*smoke)*light,light*0.25);
         }
     "
     property string laserLight: "
@@ -1347,6 +1404,30 @@ WebOSWindow {
                     mesh: GridMesh { resolution: Qt.size(1,143) }
                     vertexShader: win.laser
                     fragmentShader: win.laserLight
+
+                    ShaderEffect {
+                        anchors.fill: parent
+                        z: -1
+                        visible: index !== 2
+                        property matrix4x4 pathA: glyph.pathA
+                        property matrix4x4 pathB: glyph.pathB
+                        property matrix4x4 pathC: glyph.pathC
+                        property matrix4x4 pathD: glyph.pathD
+                        property point corner: glyph.corner
+                        property point centre: glyph.centre
+                        property point source: glyph.source
+                        property real place: glyph.place
+                        property real slot: glyph.slot
+                        property real tilt: glyph.tilt
+                        property real time: glyph.time
+                        property real swirl: glyph.time*2*Math.PI/409.6
+                        property real hue: glyph.hue
+                        property real drawn: glyph.drawn
+                        property real colon: 0
+                        mesh: GridMesh { resolution: Qt.size(1,31) }
+                        vertexShader: win.veil
+                        fragmentShader: win.veilLight
+                    }
                 }
             }
         }
