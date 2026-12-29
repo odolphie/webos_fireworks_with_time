@@ -2,7 +2,7 @@
 // each trail from the star's flight, so there is no particle history to store.
 //
 // To add an effect: append a row to `effects`, then give its number a shape in
-// `aerial` (anything that bursts from a shell) or `ground` (anything else).
+// the shader family named by its `set`.
 import QtQuick 2.4
 import Eos.Window 0.1
 
@@ -31,12 +31,14 @@ WebOSWindow {
     // Set to a row number of `effects` to fire only that one. -1 plays them all.
     property int solo: -1
 
-    // set    which programs draw it: 0 classic, 1 aerial, 2 ground
+    // set    which programs draw it: 0 classic, 1 aerial, 2 ground,
+    //        3 trick, 4 figure
     // ends   seconds after the burst when the last spark is out. Keep below 4.6,
     //        the shortest gap before a slot is reused.
     // size   scale of the shell        lift  1 when a shell climbs to the burst
     // tail   0 thin riser, 1 full rising tail         smoke 1 for flash and haze
-    // hue    fixed colour, otherwise one is drawn from `colours`
+    // dense  1 draws a second set of strands
+    // hues   colours that suit it, otherwise a pair is dealt from `palettes`
     // shape  star life, trail length (s), air drag, falling speed (radii/s)
     // look   trail width, head size, trail brightness, glitter
     // shed   first ember (s), shedding period, ember life, ember size.
@@ -44,45 +46,73 @@ WebOSWindow {
     property var effects: [
         { name: "Peony",         set: 0, ends: 3.0, size: 1.0, lift: 1, tail: 0, smoke: 1 },
         { name: "Rings",         set: 0, ends: 3.0, size: 1.0, lift: 1, tail: 0, smoke: 1 },
-        { name: "Hanging branch", set: 0, ends: 4.2, size: 1.0, lift: 1, tail: 0, smoke: 1, hue: "#ffb34e" },
+        { name: "Hanging branch", set: 0, ends: 4.2, size: 1.0, lift: 1, tail: 0, smoke: 1, hues: ["#ffb34e"] },
         { name: "Spokes",        set: 0, ends: 3.0, size: 1.0, lift: 1, tail: 0, smoke: 1 },
-        { name: "Brocade",       set: 1, ends: 4.4, size: 1.05, lift: 1, tail: 0.6, smoke: 1, hue: "#ffbe5c",
+        { name: "Brocade",       set: 1, ends: 4.4, size: 1.05, lift: 1, tail: 0.6, smoke: 1, hues: ["#ffbe5c","#ffbe5c","#dfe6ff","#ffa58c","#d8f08a"],
           shape: [3.8,1.75,2.1,0.34], look: [1.25,0.75,1.25,1.0], shed: [0.5,2.6,1.1,5.0] },
         { name: "Chrysanthemum", set: 1, ends: 3.2, size: 1.05, lift: 1, tail: 0, smoke: 1,
           shape: [2.7,1.35,1.9,0.10], look: [1.15,0.95,1.35,0.0], shed: [0.9,1.2,0.7,3.2] },
         { name: "Pearls",        set: 2, ends: 4.5, size: 1.0, lift: 0, tail: 0, smoke: 0,
           shape: [1.9,0.13,1.0,0.0], look: [1.0,1.0,0.5,0.0], shed: [0,0,0,0] },
-        { name: "Dragon eggs",   set: 1, ends: 3.2, size: 0.95, lift: 1, tail: 0, smoke: 1, hue: "#ffa040",
+        { name: "Dragon eggs",   set: 1, ends: 3.2, size: 0.95, lift: 1, tail: 0, smoke: 1,
           shape: [2.8,0.45,1.5,0.16], look: [0.8,0.6,0.5,0.0], shed: [0,0.6,0.20,15.0] },
-        { name: "Waterfall",     set: 2, ends: 4.5, size: 1.0, lift: 0, tail: 0, smoke: 0, hue: "#ffe2b0",
-          shape: [1.5,0.62,0.0,0.0], look: [1.15,0.9,1.9,0.0], shed: [0,3.0,1.35,6.2] },
+        { name: "Waterfall",     set: 2, dense: 1, ends: 4.5, size: 1.0, lift: 0, tail: 0, smoke: 0, hues: ["#ffb04a","#ffb04a","#7fb8ff","#ff6fb0","#5ff0b0","#b48aff"],
+          shape: [1.5,0.62,0.0,0.0], look: [1.15,0.9,1.9,0.0], shed: [0,3.0,1.35,7.0] },
         { name: "Pistil",        set: 1, ends: 3.0, size: 1.0, lift: 1, tail: 0, smoke: 1,
           shape: [2.5,0.5,1.9,0.12], look: [1.0,1.15,0.8,0.0], shed: [0,0,0,0] },
-        { name: "Rising tail",   set: 1, ends: 3.7, size: 1.0, lift: 1, tail: 1, smoke: 1, hue: "#ffb650",
+        { name: "Rising tail",   set: 1, ends: 3.7, size: 1.0, lift: 1, tail: 1, smoke: 1, hues: ["#ffb650","#ffb650","#ff7a5c","#a8f06a","#8fd0ff"],
           shape: [3.0,1.3,1.7,0.42], look: [1.9,1.2,1.0,0.5], shed: [0.2,2.0,1.0,4.8] },
-        { name: "Strobe",        set: 1, ends: 4.5, size: 0.95, lift: 1, tail: 0, smoke: 1, hue: "#dfe9ff",
+        { name: "Strobe",        set: 1, ends: 4.5, size: 0.95, lift: 1, tail: 0, smoke: 1, hues: ["#e4ecff","#e4ecff","#ff5a5a","#6bff8e","#ffd45c","#7fa8ff"],
           shape: [3.9,0.35,2.4,0.10], look: [0.7,1.0,0.35,0.0], shed: [0,0,0,0] },
-        { name: "Tourbillion",   set: 2, ends: 3.9, size: 1.0, lift: 1, tail: 0, smoke: 1, hue: "#ffe0a8",
+        { name: "Tourbillion",   set: 2, ends: 3.9, size: 1.0, lift: 1, tail: 0, smoke: 1, hues: ["#ffa03c","#ffa03c","#5cc8ff","#ff5fa8","#7dff9a"],
           shape: [3.3,1.0,1.15,0.0], look: [1.15,1.2,1.35,0.0], shed: [0.15,2.9,0.75,6.5] },
-        { name: "Willow",        set: 1, ends: 4.6, size: 0.95, lift: 1, tail: 0.3, smoke: 1, hue: "#e8a24a",
-          shape: [4.0,2.3,2.3,0.52], look: [0.85,0.45,1.15,0.35], shed: [0.8,2.6,0.9,3.6] }
+        { name: "Willow",        set: 1, ends: 4.6, size: 0.95, lift: 1, tail: 0.3, smoke: 1, hues: ["#ffb850","#ffb850","#b98cff","#66e0c0","#ff8f7a"],
+          shape: [4.0,2.3,2.3,0.52], look: [0.85,0.45,1.15,0.35], shed: [0.8,2.6,0.9,3.6] },
+        { name: "Crossette",     set: 3, ends: 3.0, size: 1.0, lift: 1, tail: 0, smoke: 1,
+          shape: [2.3,0.75,1.7,0.12], look: [1.35,1.2,1.3,0.0], shed: [0,0,0,0] },
+        { name: "Heart",         set: 3, ends: 3.6, size: 0.95, lift: 1, tail: 0, smoke: 1,
+          hues: ["#ff3d6e","#ff5fae","#ff4a4a","#d86bff"],
+          shape: [3.0,0.38,2.3,0.09], look: [1.0,1.25,0.8,0.0], shed: [1.0,1.4,0.8,3.6] },
+        { name: "Rainbow",       set: 3, ends: 3.5, size: 1.05, lift: 1, tail: 0, smoke: 1, hues: ["#ffffff"],
+          shape: [2.9,0.95,1.9,0.12], look: [1.2,1.1,1.25,0.0], shed: [0.7,1.5,0.8,3.6] },
+        { name: "Fish",          set: 3, ends: 4.2, size: 0.95, lift: 1, tail: 0, smoke: 1,
+          shape: [3.5,0.36,2.6,0.05], look: [1.2,0.95,1.3,0.0], shed: [0,0,0,0] },
+        { name: "Ghost",         set: 3, ends: 4.3, size: 1.05, lift: 1, tail: 0, smoke: 1,
+          shape: [3.7,0.22,2.4,0.05], look: [1.0,1.4,0.5,0.0], shed: [0,0,0,0] },
+        { name: "Pinwheel",      set: 4, ends: 4.0, size: 1.1, lift: 1, tail: 0, smoke: 1,
+          shape: [1.95,0.42,1.0,0.30], look: [1.35,1.1,1.3,0.3], shed: [0.3,2.2,0.8,3.8] },
+        { name: "Jellyfish",     set: 4, ends: 4.4, size: 0.9, lift: 1, tail: 0, smoke: 1,
+          shape: [3.9,0.40,2.4,0.0], look: [1.3,1.35,1.4,0.0], shed: [0,0,0,0] },
+        { name: "Crossed rings", set: 4, ends: 3.2, size: 1.05, lift: 1, tail: 0, smoke: 1,
+          shape: [2.6,0.40,1.9,0.24], look: [1.1,1.35,1.0,0.2], shed: [0.6,1.6,0.8,3.6] },
+        { name: "Peacock",       set: 4, ends: 4.0, size: 1.0, lift: 0, tail: 0, smoke: 0,
+          hues: ["#2fe0b0","#4fa8ff","#c8f04a","#ff8a3c"],
+          shape: [3.4,1.25,1.75,0.0], look: [1.1,1.5,0.95,0.6], shed: [0.4,1.8,0.9,3.8] },
+        { name: "Mine",          set: 4, ends: 4.0, size: 1.0, lift: 0, tail: 0, smoke: 1,
+          shape: [2.7,0.75,1.55,0.0], look: [1.45,1.15,1.35,0.4], shed: [0.1,2.2,1.0,4.6] }
     ]
 
-    // Deal the effects like a shuffled deck, so each one appears once in every
-    // fourteen shots. Any step that shares no factor with the deck size works.
-    function deal(shot) {
-        if (solo >= 0) return solo
-        var hand = Math.floor(shot/14)
-        var step = [3,5,9,11][Math.floor(noise(hand+71)*4)]
-        return (Math.floor(noise(hand+43)*14) + step*(shot%14)) % 14
+    // Deal like a shuffled deck: all `size` cards appear before any comes round
+    // again. Steps with no factor in common with `size` keep the deal complete.
+    function deal(shot, size, salt) {
+        var hand = Math.floor(shot/size)
+        var step = Math.floor(noise(hand+salt)*size)
+        while (common(step,size) !== 1) step = (step+1) % size
+        return (Math.floor(noise(hand+salt+28)*size) + step*(shot%size)) % size
     }
+    function common(a, b) { return b ? common(b,a%b) : a }
     function vec(list) {
         return list ? Qt.vector4d(list[0],list[1],list[2],list[3]) : Qt.vector4d(0,0,0,0)
     }
 
-    // Shell colours paired with a contrasting centre.
-    property var colours: [
-        "#ff4259", "#ffc061", "#57bfff", "#ff79af", "#71ffca", "#c58aff", "#ffd780", "#68ecff"
+    // Shell colour, then a companion for its centre or second change.
+    property var palettes: [
+        ["#ff3b3b","#ffe08a"], ["#ff5a36","#59d8ff"], ["#ff7f2a","#7a6bff"], ["#ffa22e","#ff4f9a"],
+        ["#ffc53d","#5f8dff"], ["#ffe34d","#ff5c5c"], ["#e6ff4d","#b45cff"], ["#a8ff3e","#ff6ec7"],
+        ["#5cff5c","#ffd24a"], ["#2dff8f","#ff7a4a"], ["#2affc6","#c77dff"], ["#38f0ff","#ffb03a"],
+        ["#3cc4ff","#fff2b0"], ["#4c97ff","#ffa14d"], ["#5a6cff","#6bffd0"], ["#7d5cff","#d7ff5c"],
+        ["#a45cff","#4dffb5"], ["#cf5cff","#ffcf5a"], ["#ff5cf4","#5ce1ff"], ["#ff4fb0","#a5ff6b"],
+        ["#ff4a7d","#8ec5ff"], ["#ffb3a1","#4fd6c8"], ["#c9b8ff","#ff8fb8"], ["#f2f6ff","#ff4545"]
     ]
 
     property string physics: "
@@ -276,7 +306,7 @@ WebOSWindow {
             tint = outer.rgb;
             if (kind == 4.0) {
                 v *= 0.92 + 0.12*hash.z;
-                tint = mix(vec3(1.0,0.56,0.17),vec3(1.0,0.86,0.50),hash.x);
+                tint = mix(outer.rgb*0.86,mix(outer.rgb,vec3(1.0),0.28),hash.x);
             } else if (kind == 7.0) {
                 v = sphere(floor(id/4.0),36.0)*(0.62+0.42*hash.z);
             } else if (kind == 9.0) {
@@ -294,7 +324,7 @@ WebOSWindow {
                 // Palm fronds: a few heavy comets, each a tight bundle.
                 v = sphere(floor(id/9.0),16.0) + (hash-0.5)*0.13;
                 v.y -= 0.16;
-                tint = mix(vec3(1.0,0.58,0.18),vec3(1.0,0.84,0.46),hash.y);
+                tint = mix(outer.rgb*0.88,mix(outer.rgb,vec3(1.0),0.25),hash.y);
             } else if (kind == 11.0) {
                 v *= 0.34 + 0.74*hash.z;
             } else if (kind == 13.0) {
@@ -362,8 +392,8 @@ WebOSWindow {
                 lit = energy*(0.16+1.75*flash);
                 energy *= 1.0-smoothstep(0.35,0.95,age);
             } else if (kind == 13.0) {
-                // Charcoal cools from amber to deep red down the branch.
-                tint = mix(vec3(0.95,0.27,0.05),vec3(1.0,0.74,0.34),u*(1.0-0.45*age/life));
+                // Coloured tips over charcoal that cools to deep red.
+                tint = mix(vec3(0.95,0.27,0.05),outer.rgb,u*(1.0-0.30*age/life));
             }
             vec2 p = position(v,id,t,hash);
             float depth = 1.0+0.34*v.z;
@@ -438,9 +468,9 @@ WebOSWindow {
         // x runs from 0 to 1 along the wire.
         vec2 fall(float x, float t, vec3 hash) {
             float sway = (hash.y-0.5)*46.0*t + 9.0*sin(3.0*t+hash.z*tau);
-            float sag = 46.0*(1.0-4.0*(x-0.5)*(x-0.5));
-            return vec2(origin.x+(x-0.5)*radius*3.1+sway,
-                        origin.y-90.0+sag+(70.0+80.0*hash.x)*t+235.0*t*t);
+            // The wire hangs just above the screen and overlaps both sides.
+            return vec2(960.0+(x-0.5)*1990.0+sway,
+                        -24.0+(130.0+110.0*hash.x)*t+270.0*t*t);
         }
 
         // Eight spinners fly out and climb while each one draws a twin helix.
@@ -505,7 +535,7 @@ WebOSWindow {
                 p = fall(x,s,hash);
                 ahead = fall(x,s+0.018,hash);
                 float fade = 1.0-smoothstep(period*0.5,period,t);
-                tint = mix(vec3(1.0,0.97,0.90),vec3(1.0,0.66,0.28),smoothstep(0.1,1.2,s));
+                tint = mix(vec3(1.0,0.97,0.92),outer.rgb,smoothstep(0.05,0.75,s));
                 size = 6.0+5.0*(1.0-smoothstep(0.0,0.25,t));
                 lit = fade*(0.6+0.4*sin(t*40.0+hash.z*tau));
                 width = 1.3+1.9*u;
@@ -524,7 +554,7 @@ WebOSWindow {
                 p = spinner(s,jet,t,lag);
                 ahead = spinner(s,jet,t+0.012,lag-0.012/shape.y);
                 float energy = 1.0-smoothstep(life-0.35,life+0.5,age);
-                tint = mix(vec3(1.0,0.97,0.88),vec3(1.0,0.55,0.18),smoothstep(0.05,0.9,lag));
+                tint = mix(vec3(1.0,0.98,0.93),outer.rgb,smoothstep(0.05,0.6,lag));
                 size = 15.0;
                 lit = energy*(0.85+0.25*sin(age*47.0+s));
                 width = 1.5+2.4*(1.0-lag);
@@ -563,7 +593,7 @@ WebOSWindow {
                 t = since-lap*shed.z;
                 if (since < 0.0 || age-t > shed.y) { hide(); return; }
                 p = fall(x,t,dice(n+lap*11.0));
-                tint = mix(vec3(1.0,0.95,0.84),vec3(1.0,0.62,0.24),t/shed.z);
+                tint = mix(vec3(1.0,0.96,0.90),outer.rgb,min(1.0,1.6*t/shed.z));
             } else {
                 // Sparks thrown clear of the spinning jets.
                 float birth = shed.x+shed.y*drift.x;
@@ -574,7 +604,7 @@ WebOSWindow {
                 p = spinner(s,jet,birth,0.0);
                 vec2 fling = p-spinner(s,jet+1.0,birth,0.0);
                 p += fling*1.1*(1.0-exp(-2.6*t)) + (drift.yz-0.5)*30.0*t + vec2(0.0,70.0*t*t);
-                tint = vec3(1.0,0.78,0.42);
+                tint = mix(outer.rgb,vec3(1.0,0.90,0.70),0.4);
             }
             float glint = 0.5+0.5*cos(28.0*t+drift.y*31.0);
             float glow = (1.0-smoothstep(0.2,1.0,t/shed.z))*(0.3+0.9*glint*glint);
@@ -583,8 +613,304 @@ WebOSWindow {
         }
     "
 
-    property var flights: [flight,aerialFlight,groundFlight]
-    property var sheddings: [embers,aerialEmbers,groundEmbers]
+    // One strand and one ember program body serve both families below. Each
+    // family supplies cell, leaves, star, lifeOf, position and dress.
+    property string strandMain: "
+        void main() {
+            // Same strand layout as `flight`.
+            float row = floor(qt_MultiTexCoord0.y*2303.0+0.5);
+            float id = floor(row/16.0);
+            float part = mod(row,16.0);
+            float side = 2.0*qt_MultiTexCoord0.x-1.0;
+            if (part == 0.0 || part == 11.0 || part == 12.0 || part == 15.0) side = 0.0;
+            vec3 hash = dice(cell(id));
+            vec3 v = star(id,hash);
+            float life = lifeOf(hash);
+            if (age > life+0.39) { hide(); return; }
+            bool head = part >= 12.0;
+            float u = head ? 1.0 : clamp((part-1.0)/9.0,0.0,1.0);
+            float t = age-(1.0-u)*min(age,shape.y);
+            float energy = 1.0-smoothstep(life*0.62,life+0.39,age);
+            float lit = energy*(0.88+0.24*sin(age*(15.0+hash.x*18.0)+hash.z*tau));
+            float grow = 1.0;
+            dress(id,v,hash,t,energy,lit,grow);
+            vec2 p = position(v,id,t,hash);
+            float bright = 0.70+0.30*hash.x;
+            if (head) {
+                float y = clamp(part-13.0,0.0,1.0)*2.0-1.0;
+                p += vec2(side,y)*look.y*grow*(8.2+4.6*hash.x)*(0.58+0.42*min(energy+lit,1.0));
+                spark = vec4(side,y,lit*bright,-1.0);
+            } else {
+                vec2 tangent = position(v,id,t+0.018,hash)-p;
+                vec2 normal = vec2(-tangent.y,tangent.x)*inversesqrt(dot(tangent,tangent)+0.0001);
+                p += normal*side*look.x*(1.6+1.95*u);
+                float flare = fract(sin(id*12.99+part*78.23+floor(age*14.0)*3.17)*437.5);
+                float glitter = mix(1.0,0.45+1.7*flare*flare,look.w);
+                float dust = t*26.0-floor(max(0.0,age-shape.y)*26.0)+hash.x*5.0;
+                spark = vec4(side,u,look.z*energy*bright*glitter*(0.24+0.76*u)*u,dust);
+            }
+            gl_Position = qt_Matrix*vec4(p,0.0,1.0);
+        }
+    "
+    property string emberMain: "
+        void main() {
+            float row = floor(qt_MultiTexCoord0.y*1727.0+0.5);
+            float n = floor(row/4.0);
+            float part = mod(row,4.0);
+            vec2 uv = vec2(qt_MultiTexCoord0.x,clamp(part-1.0,0.0,1.0))*2.0-1.0;
+            if (part < 0.5 || part > 2.5) uv.x = 0.0;
+            float id = mod(n,144.0);
+            vec3 hash = dice(cell(id));
+            vec3 drift = dice2(n);
+            vec3 v = star(id,hash);
+            float birth = leaves(v)+shed.x+shed.y*drift.x;
+            float t = age-birth;
+            if (t < 0.0 || t >= shed.z || birth > lifeOf(hash)-0.4) { hide(); return; }
+            vec2 p = position(v,id,birth,hash);
+            p += (drift.yz-0.5)*70.0*t + vec2(0.0,55.0*t*t);
+            float glint = 0.5+0.5*cos(26.0*t+drift.y*31.0);
+            float glow = (1.0-smoothstep(0.0,shed.z,t))*(0.28+0.95*glint*glint);
+            tint = mix(tint,vec3(1.0,0.90,0.70),0.35);
+            spark = vec4(uv,glow,-1.0);
+            gl_Position = qt_Matrix*vec4(p+uv*shed.w*(0.6+0.7*drift.y),0.0,1.0);
+        }
+    "
+
+    // Shells whose stars do something after the burst.
+    // Crossette 14, heart 15, rainbow 16, fish 17, ghost 18.
+    property string trick: stage + "
+        float cell(float id) { return kind == 14.0 ? floor(id/4.0) : id; }
+        float leaves(vec3 v) { return 0.0; }
+        float split(vec3 hash) { return 0.72+0.10*hash.x; }
+        float lifeOf(vec3 hash) { return shape.x*(0.84+0.20*hash.y); }
+
+        vec3 star(float id, vec3 hash) {
+            vec3 v = sphere(id,144.0);
+            tint = outer.rgb;
+            if (kind == 14.0) {
+                v = sphere(floor(id/4.0),36.0)*(0.80+0.12*hash.z);
+            } else if (kind == 15.0) {
+                // One outline inside another, tipped a little to either side.
+                bool core = id >= 92.0;
+                float a = core ? (id-92.0)*tau/52.0 : id*tau/92.0;
+                // Even out the spacing, which bunches up at the two points.
+                a += 0.28*sin(2.0*a);
+                float s = sin(a);
+                v = vec3(16.0*s*s*s,-13.0*cos(a)+5.0*cos(2.0*a)+2.0*cos(3.0*a)+cos(4.0*a),0.0)/17.0;
+                v *= core ? 0.56 : 1.0;
+                float roll = 0.30*sin(seed);
+                v.xy = mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*v.xy;
+                if (core) tint = mix(outer.rgb,vec3(1.0),0.55);
+            } else if (kind == 16.0) {
+                // The spectrum runs round the shell, offset with depth.
+                float turn = atan(v.y,v.x)/tau + 0.18*v.z + seed;
+                tint = clamp(0.52+0.62*cos(tau*(turn+vec3(0.0,0.667,0.333))),0.04,1.0);
+            } else if (kind == 17.0) {
+                v *= 0.42;
+                tint = mod(id,3.0) < 1.0 ? inner.rgb : outer.rgb;
+            }
+            return v;
+        }
+
+        vec2 position(vec3 v, float id, float t, vec3 hash) {
+            float d = 1.0-exp(-shape.z*t);
+            vec3 p = v*d;
+            if (kind == 14.0) {
+                float a = 1.5708*mod(id,4.0)+hash.z*1.5708;
+                p.xy += vec2(cos(a),sin(a))*0.34*(1.0-exp(-2.6*max(0.0,t-split(hash))));
+            } else if (kind == 17.0) {
+                // Each star picks its own heading and wriggles along it.
+                float s = max(0.0,t-0.38-0.25*hash.x);
+                float a = hash.z*tau+0.9*sin(1.7*s+hash.y*tau)*min(s,1.0);
+                vec2 way = vec2(cos(a),sin(a));
+                p.xy += way*0.85*(1.0-exp(-0.75*s));
+                p.xy += vec2(-way.y,way.x)*0.045*min(1.0,3.0*s)*sin(11.0*s+hash.x*tau);
+            }
+            p.y += shape.w*(t-d/shape.z);
+            return origin+radius*p.xy/(1.0-0.28*p.z);
+        }
+
+        void dress(float id, vec3 v, vec3 hash, inout float t,
+                   inout float energy, inout float lit, inout float grow) {
+            if (kind == 14.0) {
+                // Four strands share one path, then part at right angles.
+                float since = age-split(hash);
+                if (since < 0.0) {
+                    energy *= 0.42;
+                    lit *= 0.42;
+                } else {
+                    t = max(t,split(hash));
+                    float pop = 1.0-smoothstep(0.0,0.18,since);
+                    tint = mix(inner.rgb,vec3(1.0),pop);
+                    lit *= 1.0+0.5*pop;
+                }
+            } else if (kind == 15.0) {
+                // A double heartbeat.
+                float beat = fract(age*1.15);
+                float thump = exp(-60.0*(beat-0.12)*(beat-0.12))+0.7*exp(-60.0*(beat-0.38)*(beat-0.38));
+                grow = 0.85+0.45*thump;
+                lit *= 0.70+0.55*thump;
+            } else if (kind == 18.0) {
+                // The stars stay dark until a band of light sweeps over them,
+                // first in one colour and then back across in the other.
+                float a = seed*2.3;
+                float along = dot(v.xy,vec2(cos(a),sin(a)));
+                float across = dot(v.xy,vec2(-sin(a),cos(a)));
+                float one = along+1.35-1.9*(age-0.45);
+                float two = 1.35-across-1.9*(age-1.95);
+                float first = exp(-14.0*one*one);
+                float second = exp(-14.0*two*two);
+                float finale = smoothstep(3.15,3.25,age)*(1.0-smoothstep(3.3,3.9,age));
+                tint = mix(outer.rgb,inner.rgb,second/(first+second+0.001));
+                tint = mix(tint,vec3(1.0),finale);
+                float opening = 0.45*(1.0-smoothstep(0.1,0.5,age));
+                float glow = first+second+opening;
+                grow = 0.6+0.6*min(glow,1.0)+0.4*finale;
+                lit = 0.05*energy+1.25*glow+finale*(0.7+0.5*sin(age*40.0+hash.z*tau));
+                energy = glow;
+            }
+        }
+    "
+
+    // Bursts with a designed shape.
+    // Pinwheel 19, jellyfish 20, crossed rings 21, peacock 22, mine 23.
+    property string figure: stage + "
+        float cell(float id) { return id; }
+        // When a star leaves: the pinwheel sprays for a second as it spins, and
+        // the mine fires two charges.
+        float leaves(vec3 v) { return kind == 19.0 || kind == 23.0 ? v.z : 0.0; }
+        float lifeOf(vec3 hash) {
+            if (kind == 19.0) return shape.x+1.6;
+            if (kind == 23.0) return shape.x+0.75;
+            return shape.x*(kind == 21.0 ? 0.74+0.30*hash.y : 0.92+0.10*hash.y);
+        }
+
+        vec3 star(float id, vec3 hash) {
+            vec3 v = vec3(0.0);
+            tint = outer.rgb;
+            if (kind == 19.0) {
+                // Two jets on a tumbling shell. x is the speed, y the heading
+                // at the moment the star leaves, z that moment.
+                float z = floor(id/2.0)/71.0*1.25;
+                v = vec3(1.20+0.12*hash.x,mod(id,2.0)*tau/2.0+7.4*z+0.08*(hash.y-0.5)+seed,z);
+            } else if (kind == 20.0) {
+                if (id < 84.0) {
+                    // The upper half of a sphere, closed by a bright rim.
+                    v = id < 24.0 ? vec3(cos(id*tau/24.0),-0.02,sin(id*tau/24.0))
+                                  : sphere(id-24.0,120.0).xzy*vec3(1.0,-0.92,1.0);
+                    tint = id < 24.0 ? inner.rgb : outer.rgb;
+                } else {
+                    // Six tentacles of ten beads. z counts down the tentacle.
+                    float k = id-84.0;
+                    float arm = floor(k/10.0);
+                    v = vec3((arm-2.5)*0.21,0.0,(mod(k,10.0)+1.0)/10.0);
+                    tint = mix(inner.rgb,outer.rgb,v.z);
+                }
+            } else if (kind == 21.0) {
+                if (id < 108.0) {
+                    // Rings tipped in depth and turned a third of the way round.
+                    float ring = floor(id/36.0);
+                    float a = mod(id,36.0)*tau/36.0;
+                    float roll = ring*1.0472+seed;
+                    v = vec3(cos(a),0.30*sin(a),0.95*sin(a));
+                    v.xy = mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*v.xy;
+                    v *= 0.95+0.10*hash.x;
+                    tint = ring < 0.5 ? outer.rgb : (ring < 1.5 ? inner.rgb : mix(outer.rgb,inner.rgb,0.5)+0.18);
+                } else {
+                    v = sphere(id-108.0,36.0)*(0.30+0.12*hash.z);
+                    tint = vec3(1.0,0.90,0.70);
+                }
+            } else if (kind == 22.0) {
+                // x is the feather's place in the fan, y the eye along it.
+                v = vec3(mod(id,36.0)/35.0*2.0-1.0,floor(id/36.0),0.0);
+                tint = v.y < 0.5 ? inner.rgb : mix(outer.rgb,vec3(1.0,0.78,0.36),(v.y-1.0)*0.30);
+            } else {
+                // x is the lean, y the power, z the delay.
+                bool second = id >= 80.0;
+                float lean = (hash.x+hash.z-1.0)*(second ? 0.62 : 0.40);
+                v = vec3(lean,(second ? 0.62 : 0.72)+0.42*hash.y,(second ? 0.62 : 0.0)+0.07*hash.z);
+                tint = second ? inner.rgb : outer.rgb;
+            }
+            return v;
+        }
+
+        vec2 position(vec3 v, float id, float t, vec3 hash) {
+            float d = 1.0-exp(-shape.z*t);
+            vec2 p;
+            if (kind == 19.0) {
+                float s = max(0.0,t-v.z);
+                float gone = 1.0-exp(-shape.z*s);
+                p = vec2(cos(v.y),0.86*sin(v.y))*v.x*gone;
+                p.y += shape.w*(s-gone/shape.z)+0.07*v.z;
+            } else if (kind == 20.0) {
+                // The bell squeezes and the body surges after each squeeze.
+                float beat = 4.2*t;
+                float squeeze = sin(beat);
+                if (id < 84.0) {
+                    p = vec2(v.x*(0.66+0.09*squeeze),v.y*(0.62-0.06*squeeze)+0.10*v.z);
+                } else {
+                    p = vec2(v.x*(1.0+0.13*squeeze)*(1.0-0.30*v.z),
+                             0.04+(1.02+0.24*sin(v.x*23.0+seed))*v.z);
+                    p.x += 0.15*v.z*sin(beat*0.75-5.5*v.z+v.x*6.0);
+                }
+                p *= d;
+                p.y += 0.12-0.13*t+0.035*sin(beat-1.2);
+            } else if (kind == 21.0) {
+                p = v.xy*d/(1.0-0.28*v.z*d);
+                p.x += 0.035*t*t*sin(seed);
+                p.y += shape.w*(t-d/shape.z);
+            } else if (kind == 22.0) {
+                float s = max(0.0,t-0.30*abs(v.x));
+                float a = v.x*1.22+0.012*sin(3.0*t);
+                float reach = 900.0*(1.0-0.16*v.y)*(1.0-0.10*v.x*v.x)*(1.0-exp(-shape.z*s));
+                return vec2(origin.x+sin(a)*reach,1105.0-cos(a)*reach+26.0*s*s*(0.4+v.x*v.x));
+            } else {
+                // Thrown hard, slowed by the air, then falling back.
+                float s = max(0.0,t-v.z);
+                float gone = 1.0-exp(-shape.z*s);
+                float reach = 1010.0*v.y*gone;
+                return vec2(origin.x+sin(v.x)*reach*1.25,
+                            1108.0-cos(v.x)*reach+250.0*(s-gone/shape.z));
+            }
+            return origin+radius*p;
+        }
+
+        void dress(float id, vec3 v, vec3 hash, inout float t,
+                   inout float energy, inout float lit, inout float grow) {
+            float since = age-leaves(v);
+            if (kind == 19.0 || kind == 23.0) {
+                if (since < 0.0) { energy = 0.0; lit = 0.0; }
+                t = max(t,leaves(v));
+                float life = shape.x*(0.74+0.30*hash.y);
+                float fade = 1.0-smoothstep(life*0.55,life+0.25,since);
+                energy *= fade;
+                lit *= fade;
+                // White hot as it leaves, then its own colour.
+                tint = mix(vec3(1.0,0.96,0.86),tint,smoothstep(0.02,0.35,t-leaves(v)));
+                if (kind == 19.0) tint = mix(tint,inner.rgb,smoothstep(0.85,1.10,t-leaves(v)));
+            }
+            if (kind == 20.0) {
+                if (id >= 84.0) grow = 1.0-0.45*v.z;
+                float wave = 0.72+0.45*sin(4.2*age-3.0*v.z-1.0);
+                lit *= wave;
+            } else if (kind == 22.0) {
+                float lag = age-0.30*abs(v.x);
+                if (lag < 0.0) { energy = 0.0; lit = 0.0; }
+                // The eyes open once the feathers slow down.
+                float open = smoothstep(0.7,1.3,lag);
+                grow = (v.y < 0.5 ? 0.6+1.0*open : 0.55+0.45*open);
+                energy *= v.y < 0.5 ? 1.0 : 0.6;
+            }
+        }
+    "
+
+    property string trickFlight: trick + strandMain
+    property string trickEmbers: trick + emberMain
+    property string figureFlight: figure + strandMain
+    property string figureEmbers: figure + emberMain
+
+    property var flights: [flight,aerialFlight,groundFlight,trickFlight,figureFlight]
+    property var sheddings: [embers,aerialEmbers,groundEmbers,trickEmbers,figureEmbers]
 
     property string lift: "
         uniform highp mat4 qt_Matrix;
@@ -679,16 +1005,16 @@ WebOSWindow {
                 property real clock: win.elapsed + win.offsets[index]
                 property real age: clock % 6.4 - 1.28 - 0.45*win.noise(shot+19)
                 property int shot: (Math.floor(clock/6.4) * 4 + index + (index < 2 ? 0 : 252)) % 256
-                property int kind: win.deal(shot)
+                property int kind: win.solo >= 0 ? win.solo : win.deal(shot,win.effects.length,71)
                 property var effect: win.effects[kind]
-                property int colourIndex: Math.floor(win.noise(shot+31)*8)
+                property var pair: win.palettes[win.deal(shot,win.palettes.length,131)]
                 property real scalePx: (288 + win.noise(shot+1)*202)*effect.size
                 property real spot: (shot*0.618034+win.seed)%1
                 // Wide ground pieces stay nearer the middle of the screen.
                 property real centreX: effect.lift ? 366 + 1188*spot : 760 + 400*spot
                 property real centreY: 306 + win.noise(shot+12)*224
                 property real slant: 410*(win.noise(shot+2)-0.5)
-                property color hue: effect.hue || win.colours[colourIndex]
+                property color hue: effect.hues ? effect.hues[Math.floor(win.noise(shot+31)*effect.hues.length)] : pair[0]
                 property real gain: win.level ? 1 : 0.54
 
                 ShaderEffect {
@@ -716,7 +1042,8 @@ WebOSWindow {
                     width: shell.scalePx*1.64
                     height: width
                     x: shell.centreX - width/2
-                    y: shell.centreY - height/2
+                    // A mine goes off at ground level.
+                    y: (shell.effect.lift ? shell.centreY : 1080) - height/2
                     opacity: shell.gain
                     fragmentShader: "
                         varying mediump vec3 cloud;
@@ -735,24 +1062,25 @@ WebOSWindow {
                 }
 
                 Repeater {
-                    model: 2
+                    // Strands, embers, and a second set of strands for wide pieces.
+                    model: 3
                     delegate: ShaderEffect {
                         anchors.fill: parent
                         visible: age >= 0 && age < shell.effect.ends &&
-                                 (index === 0 || shell.effect.set === 0 || shed.w > 0)
+                                 (index === 0 || (index === 1 ? shell.effect.set === 0 || shed.w > 0 : shell.effect.dense === 1))
                         opacity: shell.gain
                         property real age: shell.age
                         property real kind: shell.kind
                         property real radius: shell.scalePx
-                        property real seed: win.noise(shell.shot+6)*31
+                        property real seed: win.noise(shell.shot+6)*31 + (index === 2 ? 40 : 0)
                         property point origin: Qt.point(shell.centreX,shell.centreY)
                         property vector4d shape: win.vec(shell.effect.shape)
                         property vector4d look: win.vec(shell.effect.look)
                         property vector4d shed: win.vec(shell.effect.shed)
                         property color outer: shell.hue
-                        property color inner: win.colours[(shell.colourIndex+3)%8]
-                        mesh: GridMesh { resolution: Qt.size(1,index === 0 ? 2303 : 1727) }
-                        vertexShader: (index === 0 ? win.flights : win.sheddings)[shell.effect.set]
+                        property color inner: shell.pair[1]
+                        mesh: GridMesh { resolution: Qt.size(1,index === 1 ? 1727 : 2303) }
+                        vertexShader: (index === 1 ? win.sheddings : win.flights)[shell.effect.set]
                         fragmentShader: win.starlight
                     }
                 }
