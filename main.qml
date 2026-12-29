@@ -81,10 +81,8 @@ WebOSWindow {
           shape: [3.7,0.22,2.4,0.05], look: [1.0,1.4,0.5,0.0], shed: [0,0,0,0] },
         { name: "Pinwheel",      set: 4, ends: 4.0, size: 1.1, lift: 1, tail: 0, smoke: 1,
           shape: [1.95,0.42,1.0,0.30], look: [1.35,1.1,1.3,0.3], shed: [0.3,2.2,0.8,3.8] },
-        { name: "Jellyfish",     set: 4, ends: 4.4, size: 0.9, lift: 1, tail: 0, smoke: 1,
-          shape: [3.9,0.40,2.4,0.0], look: [1.3,1.35,1.4,0.0], shed: [0,0,0,0] },
-        { name: "Crossed rings", set: 4, ends: 3.2, size: 1.05, lift: 1, tail: 0, smoke: 1,
-          shape: [2.6,0.40,1.9,0.24], look: [1.1,1.35,1.0,0.2], shed: [0.6,1.6,0.8,3.6] },
+        { name: "Jellyfish",     set: 4, ends: 3.8, size: 1.0, lift: 1, tail: 0, smoke: 1,
+          shape: [3.0,1.50,2.2,0.17], look: [1.25,1.15,1.35,0.5], shed: [0.6,2.0,0.9,4.0] },
         { name: "Peacock",       set: 4, ends: 4.0, size: 1.0, lift: 0, tail: 0, smoke: 0,
           hues: ["#2fe0b0","#4fa8ff","#c8f04a","#ff8a3c"],
           shape: [3.4,1.25,1.75,0.0], look: [1.1,1.5,0.95,0.6], shed: [0.4,1.8,0.9,3.8] },
@@ -782,7 +780,7 @@ WebOSWindow {
         float lifeOf(vec3 hash) {
             if (kind == 19.0) return shape.x+1.6;
             if (kind == 23.0) return shape.x+0.75;
-            return shape.x*(kind == 21.0 ? 0.74+0.30*hash.y : 0.92+0.10*hash.y);
+            return shape.x*(kind == 21.0 || kind == 20.0 ? 0.74+0.30*hash.y : 0.92+0.10*hash.y);
         }
 
         vec3 star(float id, vec3 hash) {
@@ -794,17 +792,18 @@ WebOSWindow {
                 float z = floor(id/2.0)/71.0*1.25;
                 v = vec3(1.20+0.12*hash.x,mod(id,2.0)*tau/2.0+7.4*z+0.08*(hash.y-0.5)+seed,z);
             } else if (kind == 20.0) {
-                if (id < 84.0) {
-                    // The upper half of a sphere, closed by a bright rim.
-                    v = id < 24.0 ? vec3(cos(id*tau/24.0),-0.02,sin(id*tau/24.0))
-                                  : sphere(id-24.0,120.0).xzy*vec3(1.0,-0.92,1.0);
-                    tint = id < 24.0 ? inner.rgb : outer.rgb;
+                if (id < 88.0) {
+                    // Light stars blown up and out: a rim and the dome above it.
+                    float a = id*tau/26.0;
+                    v = id < 26.0 ? vec3(cos(a),0.10*hash.z,sin(a))
+                                  : sphere(id-26.0,124.0).xzy*vec3(1.0,-0.95,1.0);
+                    v *= 0.86+0.12*hash.x;
                 } else {
-                    // Six tentacles of ten beads. z counts down the tentacle.
-                    float k = id-84.0;
-                    float arm = floor(k/10.0);
-                    v = vec3((arm-2.5)*0.21,0.0,(mod(k,10.0)+1.0)/10.0);
-                    tint = mix(inner.rgb,outer.rgb,v.z);
+                    // Heavy stars that barely spread before they drop.
+                    float a = id*2.399963;
+                    float r = 0.16+0.46*hash.x;
+                    v = vec3(cos(a)*r,0.08+0.30*hash.z,sin(a)*r);
+                    tint = mix(inner.rgb,vec3(1.0,0.86,0.58),0.35*hash.z);
                 }
             } else if (kind == 21.0) {
                 if (id < 108.0) {
@@ -843,18 +842,12 @@ WebOSWindow {
                 p = vec2(cos(v.y),0.86*sin(v.y))*v.x*gone;
                 p.y += shape.w*(s-gone/shape.z)+0.07*v.z;
             } else if (kind == 20.0) {
-                // The bell squeezes and the body surges after each squeeze.
-                float beat = 4.2*t;
-                float squeeze = sin(beat);
-                if (id < 84.0) {
-                    p = vec2(v.x*(0.66+0.09*squeeze),v.y*(0.62-0.06*squeeze)+0.10*v.z);
-                } else {
-                    p = vec2(v.x*(1.0+0.13*squeeze)*(1.0-0.30*v.z),
-                             0.04+(1.02+0.24*sin(v.x*23.0+seed))*v.z);
-                    p.x += 0.15*v.z*sin(beat*0.75-5.5*v.z+v.x*6.0);
-                }
-                p *= d;
-                p.y += 0.12-0.13*t+0.035*sin(beat-1.2);
+                // The dome hangs on the air while the tentacles fall through it.
+                bool heavy = id >= 88.0;
+                p = v.xy*d/(1.0-0.28*v.z*d);
+                p.x += 0.030*t*t*sin(seed);
+                if (heavy) p.x += 0.022*min(t,1.0)*sin(5.0*t+hash.y*tau);
+                p.y += shape.w*(heavy ? 2.5+0.9*hash.y : 1.0)*(t-d/shape.z);
             } else if (kind == 21.0) {
                 p = v.xy*d/(1.0-0.28*v.z*d);
                 p.x += 0.035*t*t*sin(seed);
@@ -890,9 +883,15 @@ WebOSWindow {
                 if (kind == 19.0) tint = mix(tint,inner.rgb,smoothstep(0.85,1.10,t-leaves(v)));
             }
             if (kind == 20.0) {
-                if (id >= 84.0) grow = 1.0-0.45*v.z;
-                float wave = 0.72+0.45*sin(4.2*age-3.0*v.z-1.0);
-                lit *= wave;
+                if (id < 88.0) {
+                    // Short wakes keep the dome crisp, and it burns out first.
+                    t = age-0.24*(age-t);
+                    float fade = 1.0-smoothstep(1.35+0.5*hash.z,2.35+0.4*hash.z,age);
+                    energy *= fade;
+                    lit *= fade;
+                } else {
+                    grow = 0.75;
+                }
             } else if (kind == 22.0) {
                 float lag = age-0.30*abs(v.x);
                 if (lag < 0.0) { energy = 0.0; lit = 0.0; }
