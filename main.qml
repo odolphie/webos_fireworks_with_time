@@ -21,6 +21,32 @@ WebOSWindow {
     property real elapsed: 0
     NumberAnimation on elapsed { from: 0; to: 409.6; duration: 409600; loops: Animation.Infinite }
 
+    // Laser clock. The two drift periods share no common multiple worth waiting
+    // for, so the path keeps shifting and no pixel is lit for long.
+    property bool showClock: true
+    property bool clock24: true
+    property string clockText: "    "
+    property real driftX: 0
+    property real driftY: 0
+    property real hueTurn: 0
+    NumberAnimation on driftX { from: 0; to: 2*Math.PI; duration: 173000; loops: Animation.Infinite }
+    NumberAnimation on driftY { from: 0; to: 2*Math.PI; duration: 127000; loops: Animation.Infinite }
+    NumberAnimation on hueTurn { from: 0; to: 1; duration: 80000; loops: Animation.Infinite }
+    Timer {
+        interval: 500
+        repeat: true
+        triggeredOnStart: true
+        running: win.showClock
+        onTriggered: win.clockText = win.readClock(new Date())
+    }
+    function readClock(now) {
+        var h = now.getHours()
+        var m = now.getMinutes()
+        if (!clock24) h = h % 12 || 12
+        var hours = h < 10 ? (clock24 ? "0" : " ") + h : "" + h
+        return hours + (m < 10 ? "0" : "") + m
+    }
+
     // Parameters stay fixed from lift to burnout, including across the clock wrap.
     function noise(n) {
         var v = Math.sin(n * 137.493 + seed) * 43758.545
@@ -83,6 +109,8 @@ WebOSWindow {
           shape: [1.95,0.42,1.0,0.30], look: [1.35,1.1,1.3,0.3], shed: [0.3,2.2,0.8,3.8] },
         { name: "Jellyfish",     set: 4, ends: 3.8, size: 1.0, lift: 1, tail: 0, smoke: 1,
           shape: [3.0,1.50,2.2,0.17], look: [1.25,1.15,1.35,0.5], shed: [0.6,2.0,0.9,4.0] },
+        { name: "Crossed rings", set: 4, ends: 3.2, size: 1.05, lift: 1, tail: 0, smoke: 1,
+          shape: [2.6,0.40,1.9,0.24], look: [1.1,1.35,1.0,0.2], shed: [0.6,1.6,0.8,3.6] },
         { name: "Peacock",       set: 4, ends: 4.0, size: 1.0, lift: 0, tail: 0, smoke: 0,
           hues: ["#2fe0b0","#4fa8ff","#c8f04a","#ff8a3c"],
           shape: [3.4,1.25,1.75,0.0], look: [1.1,1.5,0.95,0.6], shed: [0.4,1.8,0.9,3.8] },
@@ -990,6 +1018,200 @@ WebOSWindow {
         }
     "
 
+    // Each numeral is one unbroken pen stroke in a box 1 wide and 1.6 high.
+    function arc(cx, cy, rx, ry, from, to, n) {
+        var out = []
+        for (var i = 0; i <= n; i++) {
+            var a = (from+(to-from)*i/n)*Math.PI/180
+            out.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])
+        }
+        return out
+    }
+    function bend(a, b, c, n) {
+        var out = []
+        for (var i = 0; i <= n; i++) {
+            var t = i/n, u = 1-t
+            out.push([u*u*a[0]+2*u*t*b[0]+t*t*c[0],u*u*a[1]+2*u*t*b[1]+t*t*c[1]])
+        }
+        return out
+    }
+    function stroke(digit) {
+        switch (digit) {
+        case "0": return arc(0.5,0.8,0.48,0.8,-90,270,31)
+        case "1": return [[0.18,0.34],[0.56,0],[0.56,1.6]]
+        case "2": return arc(0.5,0.47,0.45,0.47,-165,32,20).concat([[0.04,1.6],[0.98,1.6]])
+        case "3": return arc(0.47,0.4,0.42,0.4,-150,90,14).concat(arc(0.47,1.2,0.5,0.4,-90,150,15))
+        case "4": return [[0.76,1.6],[0.76,0],[0,1.12],[1,1.12]]
+        case "5": return [[0.9,0],[0.18,0],[0.10,0.72]].concat(arc(0.47,1.08,0.5,0.52,-138,142,22))
+        case "6": return bend([0.80,0],[0.06,0.42],[0.02,1.12],10).concat(arc(0.5,1.12,0.48,0.48,180,-180,20))
+        case "7": return [[0.02,0],[0.98,0],[0.34,1.6]]
+        case "8": return arc(0.5,0.4,0.41,0.4,90,450,15).concat(arc(0.5,1.2,0.48,0.4,-90,-450,16))
+        case "9": return stroke("6").map(function(p) { return [1-p[0],1.6-p[1]] })
+        }
+        return [[0.5,0.45],[0.5,1.15]]
+    }
+    // Bring every stroke to 32 points by halving its longest pieces, then pack
+    // them two to a column into four matrices the vertex shader can read.
+    function packed(digit) {
+        var path = stroke(digit).filter(function(p, i, all) {
+            return i === 0 || Math.abs(p[0]-all[i-1][0])+Math.abs(p[1]-all[i-1][1]) > 0.001
+        })
+        while (path.length < 32) {
+            var at = 1, longest = 0
+            for (var i = 1; i < path.length; i++) {
+                var dx = path[i][0]-path[i-1][0], dy = path[i][1]-path[i-1][1]
+                if (dx*dx+dy*dy > longest+0.000001) { longest = dx*dx+dy*dy; at = i }
+            }
+            path.splice(at,0,[(path[at][0]+path[at-1][0])/2,(path[at][1]+path[at-1][1])/2])
+        }
+        var out = []
+        for (var m = 0; m < 4; m++) {
+            var e = []
+            for (var row = 0; row < 4; row++)
+                for (var col = 0; col < 4; col++)
+                    e.push(path[m*8+col*2+(row >> 1)][row & 1])
+            out.push(Qt.matrix4x4(e[0],e[1],e[2],e[3],e[4],e[5],e[6],e[7],
+                                  e[8],e[9],e[10],e[11],e[12],e[13],e[14],e[15]))
+        }
+        // The beam lingers on sharp corners, so remember where they are.
+        var corners = []
+        for (var k = 1; k < 31; k++) {
+            var ax = path[k][0]-path[k-1][0], ay = path[k][1]-path[k-1][1]
+            var bx = path[k+1][0]-path[k][0], by = path[k+1][1]-path[k][1]
+            if ((ax*bx+ay*by)/Math.sqrt((ax*ax+ay*ay)*(bx*bx+by*by)) < 0.7) corners.push(k)
+        }
+        out.push(Qt.point(corners.length > 0 ? corners[0] : -1,corners.length > 1 ? corners[1] : -1))
+        return out
+    }
+
+    // Rows 0-95 are the stroke, 96-111 four rays from the projector, and 112-143
+    // the bright spots: where each ray lands, at both pen ends and on corners.
+    property string laser: "
+        uniform highp mat4 qt_Matrix;
+        attribute highp vec4 qt_Vertex;
+        attribute highp vec2 qt_MultiTexCoord0;
+        uniform highp mat4 pathA;
+        uniform highp mat4 pathB;
+        uniform highp mat4 pathC;
+        uniform highp mat4 pathD;
+        uniform highp vec2 corner;
+        uniform highp vec2 centre;
+        uniform highp vec2 source;
+        uniform highp float place;
+        uniform highp float slot;
+        uniform highp float tilt;
+        uniform highp float time;
+        uniform highp float hue;
+        uniform highp float drawn;
+        uniform highp float colon;
+        varying mediump vec4 beam;
+        varying mediump vec3 tint;
+
+        vec2 knot(float i) {
+            float c = floor(i*0.5+0.01);
+            float m = floor(c*0.25+0.01);
+            vec4 pick = vec4(equal(vec4(c-4.0*m),vec4(0.0,1.0,2.0,3.0)));
+            vec4 two = m < 0.5 ? pathA*pick : (m < 1.5 ? pathB*pick : (m < 2.5 ? pathC*pick : pathD*pick));
+            return i-2.0*c < 0.5 ? two.xy : two.zw;
+        }
+        vec2 onScreen(vec2 p) {
+            // Mirror drift gives the picture a faint, slow swim.
+            vec2 q = vec2(place+(p.x-0.5)*112.0,(p.y-0.8)*112.0);
+            q += 1.6*vec2(sin(q.y*0.021+time*1.3),sin(q.x*0.013+time*1.1));
+            return centre+mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*q;
+        }
+        vec2 along(float s) {
+            float i = min(floor(s),30.0);
+            return onScreen(mix(knot(i),knot(i+1.0),s-i));
+        }
+        vec3 rainbow(float h) {
+            return clamp(0.50+0.62*cos(6.2831853*(h+vec3(0.0,0.667,0.333))),0.03,1.0);
+        }
+        // Rays run up and down the stroke, never further than has been drawn.
+        float landing(float k) {
+            if (colon > 0.5) return mod(k,2.0)*31.0;
+            float w = fract(time*0.075+k*0.25+slot*0.137);
+            return min(31.0*abs(2.0*w-1.0),drawn);
+        }
+
+        void main() {
+            float row = floor(qt_MultiTexCoord0.y*143.0+0.5);
+            float side = qt_MultiTexCoord0.x*2.0-1.0;
+            vec2 p;
+            float s;
+            if (row < 95.5) {
+                // Three rows to a point: arrive, pinch, leave. Curves share one
+                // edge, while sharp corners break cleanly instead of folding.
+                float i = floor(row/3.0);
+                float part = row-3.0*i;
+                s = i;
+                p = onScreen(knot(i));
+                vec2 back = i < 0.5 ? vec2(0.0) : normalize(p-onScreen(knot(i-1.0)));
+                vec2 on = i > 30.5 ? vec2(0.0) : normalize(onScreen(knot(i+1.0))-p);
+                vec2 way = part < 0.5 ? back : on;
+                if (i > 0.5 && i < 30.5 && dot(back,on) > 0.7) way = normalize(back+on);
+                if (part == 1.0 || row < 0.5 || row > 94.5) side = 0.0;
+                p += vec2(-way.y,way.x)*side*22.0;
+                beam = vec4(side,s,colon > 0.5 ? 0.0 : 1.0,0.0);
+            } else if (row < 111.5) {
+                float k = floor((row-96.0)/4.0);
+                float part = mod(row-96.0,4.0);
+                float end = part < 1.5 ? 0.0 : 1.0;
+                s = landing(k);
+                vec2 tip = along(s);
+                vec2 way = normalize(tip-source);
+                if (part < 0.5 || part > 2.5) side = 0.0;
+                p = mix(source,tip,end)+vec2(-way.y,way.x)*side*mix(9.0,4.0,end);
+                beam = vec4(side,-1.0,0.16+0.12*end,1.0);
+            } else {
+                float k = floor((row-112.0)/4.0);
+                float part = mod(row-112.0,4.0);
+                bool pen = k > 3.5;
+                bool bend = k > 5.5;
+                s = bend ? (k < 6.5 ? corner.x : corner.y) : (pen ? (k-4.0)*31.0 : landing(k));
+                bool off = bend && (s < 0.0 || s > drawn);
+                s = clamp(s,0.0,min(31.0,drawn));
+                float y = clamp(part-1.0,0.0,1.0)*2.0-1.0;
+                if (part < 0.5 || part > 2.5) side = 0.0;
+                float size = colon > 0.5 ? (pen ? 27.0 : 0.0) : (pen ? 17.0 : 21.0);
+                if (off || (bend && colon > 0.5)) size = 0.0;
+                p = along(s)+vec2(side,y)*size;
+                beam = vec4(side,y,pen ? 0.85 : 1.0,2.0);
+            }
+            tint = rainbow(hue+(place+(s-15.5)*2.2)*0.00085);
+            gl_Position = qt_Matrix*vec4(p,0.0,1.0);
+        }
+    "
+    property string laserLight: "
+        uniform highp float time;
+        uniform highp float drawn;
+        uniform lowp float qt_Opacity;
+        varying mediump vec4 beam;
+        varying mediump vec3 tint;
+        void main() {
+            mediump float d = beam.x*beam.x;
+            mediump float light;
+            mediump float core;
+            if (beam.w < 0.5) {
+                // A thin hot line in a wide soft glow, with ripples of the scan.
+                core = 1.0/(1.0+190.0*d);
+                light = (1.15*core+0.36/(1.0+9.0*d))*(1.0-d);
+                light *= 0.86+0.14*sin(beam.y-time*5.0);
+                light *= 1.0-smoothstep(drawn-0.1,drawn+0.1,beam.y);
+                core *= 0.75;
+            } else if (beam.w < 1.5) {
+                core = 0.0;
+                light = (1.0-d)/(1.0+5.0*d);
+            } else {
+                d += beam.y*beam.y;
+                core = max(0.0,1.0-16.0*d);
+                light = max(0.0,1.0-d)*(0.30/(1.0+5.0*d)+1.3/(1.0+60.0*d));
+            }
+            mediump float glow = light*beam.z*qt_Opacity;
+            gl_FragColor = vec4(mix(tint,vec3(1.0),core)*glow,glow*0.35);
+        }
+    "
+
     Item {
         id: sky
         anchors.fill: parent
@@ -1082,6 +1304,49 @@ WebOSWindow {
                         vertexShader: (index === 1 ? win.sheddings : win.flights)[shell.effect.set]
                         fragmentShader: win.starlight
                     }
+                }
+            }
+        }
+
+        Item {
+            id: clock
+            anchors.fill: parent
+            visible: win.showClock
+            // The whole picture stays on screen at both ends of the drift.
+            property point centre: Qt.point(960+560*Math.sin(win.driftX),540+385*Math.sin(win.driftY+0.9))
+            // The projector sits well below the screen and leans away.
+            property point source: Qt.point(960-0.45*(centre.x-960),1500)
+            property real tilt: 0.045*Math.sin(2*win.driftX+1)
+            Repeater {
+                model: 5
+                delegate: ShaderEffect {
+                    id: glyph
+                    anchors.fill: parent
+                    // Hours, colon, minutes.
+                    property string digit: index === 2 ? ":" : win.clockText.charAt(index < 2 ? index : index-1)
+                    property var paths: win.packed(digit)
+                    property matrix4x4 pathA: paths[0]
+                    property matrix4x4 pathB: paths[1]
+                    property matrix4x4 pathC: paths[2]
+                    property matrix4x4 pathD: paths[3]
+                    property point corner: paths[4]
+                    property point centre: clock.centre
+                    property point source: clock.source
+                    property real place: [-262,-108,0,108,262][index]
+                    property real slot: index
+                    property real tilt: clock.tilt
+                    property real time: win.elapsed
+                    property real hue: win.hueTurn
+                    property real colon: index === 2 ? 1 : 0
+                    // A numeral that changes is traced afresh.
+                    property real drawn: 31.2
+                    onDigitChanged: trace.restart()
+                    NumberAnimation { id: trace; target: glyph; property: "drawn"; from: 0; to: 31.2; duration: 1800; easing.type: Easing.InOutSine }
+                    visible: digit !== " "
+                    opacity: win.level ? 0.95 : 0.52
+                    mesh: GridMesh { resolution: Qt.size(1,143) }
+                    vertexShader: win.laser
+                    fragmentShader: win.laserLight
                 }
             }
         }
